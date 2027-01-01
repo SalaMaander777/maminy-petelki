@@ -1,6 +1,6 @@
 # Деплой на VPS: домен и автообновление из GitHub
 
-Схема: `git push` в `main` → GitHub Actions прогоняет тесты → по SSH запускает `scripts/deploy.sh` на VPS → Docker пересобирает сайт. HTTPS выпускает Caddy сам.
+GitHub проверяет каждый PR и main. Владелец выпускает версию через Releases или запускает CI вручную. HTTPS обслуживает Caddy.
 
 ## 1. Домен
 1. Купите домен (reg.ru, nic.ru, REG и т.п.).
@@ -35,27 +35,32 @@ ADMIN_PASSWORD=<надёжный пароль>
 
 Сайт по `www` лучше перенаправить на основной адрес — при необходимости добавьте блок в `Caddyfile`.
 
-## 3. Ключ для GitHub Actions
-Отдельный ключ только для деплоя (на своём компьютере):
-```
-ssh-keygen -t ed25519 -f deploy_key -N "" -C github-actions
-ssh-copy-id -i deploy_key.pub пользователь@IP     # или добавьте в ~/.ssh/authorized_keys на VPS
-ssh-keyscan -H IP                                  # вывод пойдёт в DEPLOY_KNOWN_HOSTS
-```
-В GitHub → Settings → Secrets and variables → Actions → New repository secret:
+## 3. Подключение production
 
-| Secret | Значение |
-|---|---|
-| `DEPLOY_SSH_KEY` | содержимое приватного файла `deploy_key` |
-| `DEPLOY_HOST` | IP или домен сервера |
-| `DEPLOY_USER` | пользователь на VPS (должен иметь доступ к docker) |
-| `DEPLOY_PATH` | `/opt/mamini-petelki` |
-| `DEPLOY_KNOWN_HOSTS` | вывод `ssh-keyscan -H IP` |
+После отдельного согласования доступа создайте в Settings → Environments окружение
+`production`. Разрешите ветку `main` и теги `v*`. Сохраните в этом окружении:
 
-После этого `deploy_key` с компьютера удалите.
+- `DEPLOY_HOST`, `DEPLOY_USER` и `DEPLOY_PATH` — хост, отдельный пользователь выкладки и абсолютный путь к проекту без пробелов.
+- `DEPLOY_SSH_KEY` — отдельный приватный ключ без парольной фразы. Публичная часть должна быть разрешена для пользователя выкладки.
+- `DEPLOY_KNOWN_HOSTS` — запись known_hosts со сверенным отпечатком сервера.
 
-## 4. Как это работает дальше
-- Push в `main` → job `deploy` в `.github/workflows/ci.yml` (запускается только если backend, frontend и сборка Docker прошли).
-- Pull request и другие ветки только тестируются, на сервер не выкладываются.
-- Данные (база и фото) лежат в Docker-томах и при деплое не теряются. Делайте их резервные копии (см. `docs/instructions.md`, п. 7).
-- Откат: `git revert` + push, либо на сервере `git reset --hard <коммит> && docker compose --profile proxy up -d --build`.
+Перед включением проверьте резервные копии SQLite и фотографий, доступ к origin
+и поддержку `docker compose up --wait`. В Settings → Secrets and variables →
+Actions → Variables задайте переменную репозитория `DEPLOY_ENABLED=true`.
+Пока она отсутствует или равна `false`, шаг выкладки пропускается.
+
+## 4. Выпуск версии
+
+1. После слияния проверьте зелёный CI в main.
+2. В Releases → Draft a new release создайте новый тег вида `v1.2.3` на текущем main.
+   Опубликуйте стабильный релиз. Альтернатива для ручного выпуска — Actions → CI →
+   Run workflow, ветка main. Оба способа заново запускают тесты и сборку.
+3. Проверьте результат job deploy. Пропущенный шаг означает, что выкладки не было.
+   Скрипт сверяет SHA с актуальным main, останавливается при расхождении
+   или локальных правках и обновляет проект через fast-forward.
+4. Проверьте главную, каталог и /api/health. Для отката оформите revert через PR
+   и выпустите исправленную версию с новым тегом. База и фотографии находятся
+   в отдельных томах и требуют собственного плана восстановления.
+
+Публикацию выполняет владелец. Для остановки будущих выкладок задайте
+`DEPLOY_ENABLED=false`. Уже запущенную выкладку проверьте отдельно в Actions.
