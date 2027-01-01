@@ -1,0 +1,23 @@
+name: Ошибка
+description: Проблема сайта или админки
+labels: [bug]
+body:
+  - type: textarea
+    id: steps
+    attributes:
+      label: Страница, устройство и шаги воспроизведения
+      description: Удалите личные данные, ключи и пароли из примеров и снимков.
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Что произошло
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Ожидаемый результат и способ проверки исправления
+    validations:
+      required: true
