@@ -1,0 +1,22 @@
+name: Доработка
+description: Изменение сайта, админки, документации или процесса
+labels: [enhancement]
+body:
+  - type: textarea
+    id: goal
+    attributes:
+      label: Цель
+    validations:
+      required: true
+  - type: textarea
+    id: scope
+    attributes:
+      label: Границы задачи и зависимости
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Критерии приёмки и как их проверить
+    validations:
+      required: true
