@@ -1,15 +1,22 @@
 #!/usr/bin/env bash
-# Выкладка на сервере: подтянуть main и пересобрать контейнеры.
-# Запускается из GitHub Actions по SSH (или вручную: ./scripts/deploy.sh).
+# В Actions скрипт передаётся через stdin в каталоге проекта на VPS.
 set -euo pipefail
 
-cd "$(dirname "$0")/.."
+if [[ -z "${1:-}" ]]; then
+  cd "$(dirname "$0")/.."
+fi
+git fetch origin refs/heads/main
+target=$(git rev-parse FETCH_HEAD)
+if [[ "${1:-$target}" != "$target" ]]; then
+  echo "Версия отличается от текущего main. Выпуск остановлен." >&2
+  exit 1
+fi
+[[ "$(git branch --show-current)" == main ]]
+git diff --quiet HEAD --
+git merge --ff-only "$target"
+[[ "$(git rev-parse HEAD)" == "$target" ]]
 
-git fetch --prune origin main
-git reset --hard origin/main
-
-docker compose --profile proxy up -d --build --remove-orphans
-docker image prune -f
+docker compose --profile proxy up -d --build --wait --wait-timeout 120
 
 # Ждём, пока сайт начнёт отвечать.
 for i in $(seq 1 30); do
@@ -20,5 +27,5 @@ for i in $(seq 1 30); do
   sleep 3
 done
 echo "Сайт не ответил после деплоя" >&2
-docker compose logs --tail=50
+docker compose ps
 exit 1
