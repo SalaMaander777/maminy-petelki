@@ -19,30 +19,38 @@
 
 ## Быстрый старт локально
 
-Нужны Python 3.12 и Node.js LTS.
+Нужны Python 3.12 и Node.js LTS. Оба терминала откройте в корне одной чистой рабочей копии. Для локального запуска без Docker достаточно значений по умолчанию и временного пароля администратора.
+
+**Терминал 1 — API.** Замените `local-demo-only` своим тестовым паролем.
 
 ```bash
-cp .env.example .env          # значения для разработки можно не менять
-
-# backend (http://localhost:8000)
 cd backend
-python3 -m venv .venv && source .venv/bin/activate
-pip install -r requirements.txt
-ADMIN_PASSWORD=change-me uvicorn app.main:app --reload --port 8000   # или задайте пароль в .env
-
-# frontend (http://localhost:3000) — в другом терминале
-cd frontend
-npm ci
-npm run dev
+python3.12 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+ADMIN_PASSWORD=local-demo-only python -m uvicorn app.main:app --reload --port 8000
 ```
 
-Админка: `http://localhost:3000/admin` (логин `ADMIN_USERNAME`, по умолчанию `admin`).
-
-Тесты и проверки:
+**Терминал 2 — сайт.** Next.js проксирует запросы к API и фотографиям на адрес из `BACKEND_URL`.
 
 ```bash
-cd backend && ruff check . && pytest
-cd frontend && npm run lint && npm test && npm run build
+cd frontend
+npm ci
+BACKEND_URL=http://127.0.0.1:8000 NEXT_PUBLIC_SITE_URL=http://localhost:3000 npm run dev -- --hostname 127.0.0.1 --port 3000
+```
+
+Откройте [проверку API через сайт](http://localhost:3000/api/health). Ожидаемый ответ — `{"status":"ok"}`. Проверьте [главную](http://localhost:3000/) и войдите в [админку](http://localhost:3000/admin) с логином `admin` и паролем из первого терминала.
+
+**Параллельный запуск.** В каждой рабочей копии по умолчанию свои `backend/data/app.db` и `backend/uploads/`. Используйте только тестовые данные. Для второй копии, например, замените 8000 на 8001 в команде API и в `BACKEND_URL`, а 3000 на 3001 в `NEXT_PUBLIC_SITE_URL`, `--port` и адресе сайта. Открывайте админку каждой копии в отдельном профиле браузера, поскольку cookie общие для портов одного хоста.
+
+**Проверки.** Остановите оба процесса через Ctrl+C. В каждом терминале оставайтесь в каталоге соответствующего сервиса. Для backend нужна активная `.venv`.
+
+```bash
+# Терминал 1 (backend)
+ruff check . && python -m pytest
+
+# Терминал 2 (frontend)
+npm run lint && npm test && npm run build
 ```
 
 ## Запуск через Docker
@@ -87,7 +95,8 @@ python -c "import bcrypt,getpass; print(bcrypt.hashpw(getpass.getpass().encode()
 Для разработки можно залить примерные товары, отзывы, акции и т. д.:
 
 ```bash
-cd backend && python -m app.seed --demo
+# Из корня локальной копии с тестовой БД
+(cd backend && .venv/bin/python -m app.seed --demo)
 # в Docker: docker compose exec backend python -m app.seed --demo
 ```
 
